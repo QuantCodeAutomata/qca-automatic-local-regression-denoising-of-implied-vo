@@ -1,0 +1,84 @@
+# Implementation Assumptions Configuration
+# All underspecified choices from the paper are documented here for reproducibility
+
+svi:
+  formula: "w(k) = a + b*(rho*(k-m) + sqrt((k-m)^2 + sigma^2))"
+  # w = total implied variance = sigma_IV^2 * T
+  # k = log(K/F) where F = S0*exp((r-d)*T)
+  parameterization: "Gatheral (2004) raw SVI"
+  parameters:
+    a: 0.030358
+    b: 0.0503815
+    rho: -0.1
+    m: 0.3
+    sigma: 0.048922
+
+synthetic_data:
+  T: 1.0
+  S0: 1.0
+  r: 0.0
+  d: 0.0
+  noise_std: 0.001
+  seed_main: 11
+  seed_robustness: 10
+  # Strike grid: log-moneyness from -0.4 to 0.4, 60 points
+  moneyness_grid_min: -0.4
+  moneyness_grid_max: 0.4
+  n_strikes: 60
+  volume_surrogate: "equal_weights"  # synthetic data has no volume
+
+smoothing:
+  kernel: "epanechnikov"   # bounded support, commonly used in local polynomial lit.
+  candidate_orders: [1, 2, 3, 4]
+  pilot_order: 2           # p_bar = 2 for pilot estimation
+  # Bandwidth grid: fraction of strike range
+  bandwidth_grid_min_frac: 0.05
+  bandwidth_grid_max_frac: 0.5
+  bandwidth_grid_n: 20
+  init_p: 2
+  init_h_frac: 0.2         # initial h as fraction of strike range
+  max_iter: 20
+  tolerance: 1.0e-6
+  variance_model: "heteroscedastic"   # pseudo-Nadaraya-Watson
+  min_effective_n: 3       # minimum data points inside bandwidth
+  regularization: "pseudo_inverse"    # documented choice for singular X'WX
+
+dupire_fd:
+  # FD Dupire calibration settings
+  coordinates: "log_moneyness"  # k = log(K/F)
+  n_space: 100             # spatial grid points
+  k_min: -0.6
+  k_max: 0.6
+  scheme: "implicit"       # Crank-Nicolson step
+  boundary_condition: "linear_extrapolation"
+  lv_lower_bound: 0.001    # non-negativity constraint
+  lv_upper_bound: 2.0      # numerical stability cap
+  interpolation: "cubic_spline"
+
+monte_carlo:
+  n_paths: 10000
+  n_steps_per_year: 252
+  seed: 42
+  variance_reduction: "antithetic"
+
+greeks:
+  bump_size_relative: 0.001   # dS = 0.001 * S
+  method: "central_difference"
+
+aapl_real_data:
+  date: "2013-10-28"
+  option_type: "calls"          # calls only; puts excluded
+  moneyness_filter_min: 0.7     # K/S in [0.7, 1.4]
+  moneyness_filter_max: 1.4
+  min_volume: 0                 # include zero volume, use equal weights if 0
+  iv_field: "impl_volatility"   # OptionMetrics field name
+  maturity_buckets: [30, 60, 90]  # days
+  maturity_bucket_labels: ["<1M", "1-2M", "2-3M"]
+  moneyness_buckets: [0.95, 1.05]
+  moneyness_bucket_labels: ["<0.95", "0.95-1.05", ">1.05"]
+  fail_ratio_metric: "model_price_outside_bid_ask"
+
+regularization:
+  lambda_values: [1.0e-6, 1.0e-5, 1.0e-4]
+  penalty: "tikhonov_lv_curvature"
+  # Penalty = lambda * sum_k (sigma_LV[k+1] - 2*sigma_LV[k] + sigma_LV[k-1])^2
